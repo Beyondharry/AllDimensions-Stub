@@ -10,6 +10,9 @@ on:
 concurrency:
   group: stubmanager
   cancel-in-progress: false
+permissions:
+  contents: write   # lets the "Publish dashboard" step update the gh-pages branch
+
 jobs:
   grammar:
     runs-on: ubuntu-latest
@@ -26,3 +29,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ always() && hashFiles('out/**') != '' }}
         with: { name: grammar-dry-run, path: out/ }
+      - name: Publish dashboard
+        if: ${{ always() }}
+        run: node tools/publish-dashboard.mjs grammar
+        env:
+          JOB_STATUS: ${{ job.status }}
+          WIKI_API: ${{ secrets.WIKI_API }}

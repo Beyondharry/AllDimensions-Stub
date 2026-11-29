@@ -1,0 +1,30 @@
+name: Dashboard
+
+# Re-publishes the dashboard website (not any bot data) whenever its files change.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'dashboard/**'
+      - 'tools/**'
+  workflow_dispatch:
+
+concurrency:
+  group: stubmanager
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Publish dashboard
+        run: node tools/publish-dashboard.mjs
+        env:
+          WIKI_API: ${{ secrets.WIKI_API }}

@@ -13,6 +13,9 @@ concurrency:
   group: stubmanager
   cancel-in-progress: false   # never run two copies at once
 
+permissions:
+  contents: write   # lets the "Publish dashboard" step update the gh-pages branch
+
 jobs:
   run:
     runs-on: ubuntu-latest
@@ -30,3 +33,9 @@ jobs:
           BOT_PASS: ${{ secrets.BOT_PASS }}
           EXEMPT_TITLE_REGEX: ${{ secrets.EXEMPT_TITLE_REGEX }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || '0' }}
+      - name: Publish dashboard
+        if: ${{ always() }}
+        run: node tools/publish-dashboard.mjs selflink
+        env:
+          JOB_STATUS: ${{ job.status }}
+          WIKI_API: ${{ secrets.WIKI_API }}

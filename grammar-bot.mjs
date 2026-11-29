@@ -31,6 +31,9 @@ import {
   sleep,
   ApiError,
 } from './core.mjs';
+import { initSummary, summary } from './summary.mjs';
+import { grammarSummary } from './grammar-summary.mjs';
+initSummary('grammar');
 import {
   RULES,
   RULE_BY_ID,
@@ -337,6 +340,7 @@ async function main() {
 
   if (!conf.globalEnabled || !conf.cfg.enabled) {
     console.log('Grammar bot is disabled (enabled = false). Exiting.');
+    summary.set({ status: 'disabled' });
     return;
   }
 
@@ -490,6 +494,7 @@ async function main() {
 
   if (stopped) {
     console.log('Scan stopped early; not publishing partial reports.');
+    summary.set({ status: 'stopped' });
     return;
   }
   console.log(`Scanned ${scanned} pages, ${totalWords} words, ${totalFindings} findings.`);
@@ -639,6 +644,8 @@ async function main() {
     stoppedEarly,
     seed: d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate(),
   };
+
+  summary.set(grammarSummary(run));
 
   // --- publish ---
   console.log('Publishing reports...');

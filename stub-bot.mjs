@@ -1,6 +1,9 @@
 // Setting priority:  Wiki (User:StubManager/Configurations)  >  Secrets (env)  >  Inline code (DEFAULTS)
 //
 // Required secrets (never read from the wiki):
+import { initSummary, summary } from './summary.mjs';
+initSummary('stub');
+
 const WIKI_API = process.env.WIKI_API;       // e.g. "https://yourwiki.fandom.com/api.php"
 const BOT_USER = process.env.BOT_USER;       // e.g. "StubManager@StubBot"
 const BOT_PASS = process.env.BOT_PASS;       // Generated from Special:BotPasswords
@@ -601,10 +604,12 @@ async function main() {
   const { values, revert } = await loadWikiConfig();
   if (revert) await revertConfigPage(revert, csrfToken);
   cfg = resolveConfig(values);
+  { const { titleSet: _t1, titleRegex: _t2, ...settings } = cfg; summary.set({ settings }); }
 
   // Soft stop: `enabled = false` on the config page.
   if (!cfg.enabled) {
     console.log('Bot is disabled (enabled = false). Exiting without edits.');
+    summary.set({ status: 'disabled' });
     return;
   }
 
@@ -659,6 +664,7 @@ async function main() {
     `Scanned ${pages.length} articles. ${candidates.length} need updates ` +
       `(${exemptCount} otherwise-eligible pages skipped as exempt).`
   );
+  summary.set({ totals: { articles: pages.length, needUpdates: candidates.length, exempt: exemptCount } });
   if (candidates.length === 0) {
     console.log(`Done in ${elapsed()}.`);
     return;
@@ -676,6 +682,11 @@ async function main() {
     if (plan) jobs.push({ page, revid: entry.revid, ...plan });
   }
 
+  summary.set({
+    totals: { planned: jobs.length },
+    plannedList: jobs.slice(0, 300).map((j) => ({ title: j.page.title, summary: j.summary })),
+  });
+
   // Stage 6: apply the cap. Dry runs always show everything.
   const capped = !DRY_RUN && MAX_EDITS > 0 && jobs.length > MAX_EDITS;
   const toRun = capped ? jobs.slice(0, MAX_EDITS) : jobs;
@@ -687,6 +698,7 @@ async function main() {
   }
 
   // Stage 7: apply edits, rate-limited. Rate-limit failures are collected for a retry pass.
+  const editedList = [];
   let edited = 0;
   let failed = 0;
   let stopRequested = false;
@@ -713,6 +725,7 @@ async function main() {
     try {
       await editPage(job.page, job.revid, job.newText, job.summary, csrfToken);
       edited++;
+      editedList.push({ title: job.page.title, summary: job.summary });
     } catch (err) {
       if (err.code === 'editconflict') {
         console.log(`Skipped "${job.page.title}" (edited by someone else mid-run).`);
@@ -741,6 +754,12 @@ async function main() {
       `${DRY_RUN ? `${jobs.length} would be edited` : `${edited} edited`}, ${failed} failed, ` +
       `${rateLimitHits} rate-limit hit(s).`
   );
+  summary.set({
+    totals: { edited: DRY_RUN ? 0 : edited, wouldEdit: DRY_RUN ? jobs.length : 0, failed, rateLimitHits },
+    editedList: DRY_RUN ? [] : editedList.slice(0, 300),
+    stoppedEarly: stopRequested,
+    status: failed > 0 ? 'warning' : 'ok',
+  });
   if (failed > 0) process.exitCode = 1;
 }
 

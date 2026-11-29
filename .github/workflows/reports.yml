@@ -14,6 +14,9 @@ concurrency:
   group: stubmanager
   cancel-in-progress: false
 
+permissions:
+  contents: write   # lets the "Publish dashboard" step update the gh-pages branch
+
 jobs:
   reports:
     runs-on: ubuntu-latest
@@ -33,3 +36,9 @@ jobs:
         with:
           name: reports-dry-run
           path: out/
+      - name: Publish dashboard
+        if: ${{ always() }}
+        run: node tools/publish-dashboard.mjs reports
+        env:
+          JOB_STATUS: ${{ job.status }}
+          WIKI_API: ${{ secrets.WIKI_API }}
