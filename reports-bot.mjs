@@ -29,6 +29,8 @@ import {
   normalizeCategory,
   escapeRegExp,
 } from './core.mjs';
+import { initSummary, summary } from './summary.mjs';
+initSummary('reports');
 
 const CONFIG_PAGE = 'User:StubManager/Configurations';
 const OWNER = 'PureNocturne';
@@ -450,13 +452,17 @@ async function main() {
   });
   if (revert) await revertConfigPage(revert, token, { page: CONFIG_PAGE, owner: OWNER });
   cfg = finalizeConfig(values);
+  { const { titleSet: _t1, titleRegex: _t2, ...settings } = cfg; summary.set({ settings }); }
+  summary.set({ mode: 'report' });
 
   if (!cfg.enabled) {
     console.log('Bot is disabled (enabled = false). Exiting without edits.');
+    summary.set({ status: 'disabled' });
     return;
   }
   if (!cfg.wanted_enabled && !cfg.mentions_enabled) {
     console.log('Both report tasks are disabled. Nothing to do.');
+    summary.set({ status: 'disabled' });
     return;
   }
 
@@ -464,6 +470,7 @@ async function main() {
   const pages = await scanGraph();
   const g = buildGraph(pages);
   console.log(`Scanned ${pages.size} articles in ${elapsed()}.`);
+  summary.set({ totals: { articles: pages.size, redlinks: g.wanted.size } });
 
   // ----- Task 1: wanted pages -----
   if (cfg.wanted_enabled) {
@@ -472,6 +479,10 @@ async function main() {
     const missing = await filterMissing(candidates.map((r) => r.title));
     const finalRows = candidates.filter((r) => missing.has(r.title)).slice(0, cfg.wanted_max_rows);
 
+    summary.set({
+      totals: { wantedListed: finalRows.length, wantedQualifying: rows.length },
+      wanted: finalRows.slice(0, 100).map((r) => ({ title: r.title, total: r.total, hint: hintFor(r.title, lowerIndex), sources: r.sources.slice(0, 5) })),
+    });
     const text = buildWantedReport(finalRows, lowerIndex, {
       totalRedlinks: g.wanted.size,
       qualifying: rows.length,
@@ -539,6 +550,11 @@ async function main() {
       }
       rows.sort((a, b) => Number(a.generic) - Number(b.generic) || b.total - a.total || a.title.localeCompare(b.title));
 
+      summary.set({
+        totals: { orphans: orphans.length, orphansAnalysed: matchers.length, orphansWithMentions: rows.length, orphansWithoutMentions: noMention.length },
+        mentions: rows.slice(0, 100).map((r) => ({ title: r.title, aliases: r.aliases, total: r.total, generic: r.generic, sources: r.sources.slice(0, 5).map((s) => ({ title: s.title, count: s.count })) })),
+        orphansWithoutMentionsList: noMention.slice(0, 100),
+      });
       const text = buildMentionsReport(
         { totalOrphans: orphans.length, analysed: matchers.length, skippedShort, rows, noMention },
         cfg.mentions_max_sources

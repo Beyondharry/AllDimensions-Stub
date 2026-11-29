@@ -21,6 +21,8 @@ import {
   P,
   resolveLayers,
 } from './core.mjs';
+import { initSummary, summary } from './summary.mjs';
+initSummary('selflink');
 
 // ---------- config ----------
 
@@ -340,8 +342,20 @@ async function main() {
   const { values, revert } = await loadTrustedConfig(CONFIG_OPTS);
   if (revert) await revertConfigPage(revert, csrfToken, { page: CONFIG_PAGE, owner: OWNER });
 
+  summary.set({
+    settings: {
+      enabled_dr_module: resolveEnabled(values, true),
+      fix_double_redirects: FIX_DOUBLE_REDIRECTS,
+      fix_self_links: FIX_SELF_LINKS,
+      self_link_scan_all: SELF_LINK_SCAN_ALL,
+      rc_hours: RC_HOURS,
+      max_edits: MAX_EDITS,
+      edit_interval_ms: EDIT_INTERVAL_MS,
+    },
+  });
   if (!resolveEnabled(values)) {
     console.log('Module disabled (enabled_dr_module = false). Exiting without edits.');
+    summary.set({ status: 'disabled' });
     return;
   }
 
@@ -396,6 +410,15 @@ async function main() {
     console.log(`Scanned ${contents.size} articles for self-links; ${selfLinkJobs} queued.`);
   }
 
+  const kindOf = (j) => (/double redirect/i.test(j.summary) ? 'double_redirect' : 'self_link');
+  summary.set({
+    totals: {
+      planned: jobs.length,
+      plannedDoubleRedirects: jobs.filter((j) => kindOf(j) === 'double_redirect').length,
+      plannedSelfLinks: jobs.filter((j) => kindOf(j) === 'self_link').length,
+    },
+    plannedList: jobs.slice(0, 300).map((j) => ({ title: j.title, summary: j.summary, kind: kindOf(j) })),
+  });
   if (jobs.length === 0) {
     console.log(`Nothing to update. Done in ${elapsed()}.`);
     return;
@@ -410,6 +433,7 @@ async function main() {
     );
   }
 
+  const editedList = [];
   let edited = 0;
   let failed = 0;
   let stopRequested = false;
@@ -435,6 +459,7 @@ async function main() {
     try {
       await editPage(job.pageid, job.title, job.revid, job.newText, job.summary, csrfToken);
       edited++;
+      editedList.push({ title: job.title, summary: job.summary, kind: kindOf(job) });
     } catch (err) {
       if (err.code === 'editconflict') {
         console.log(`Skipped "${job.title}" (edited by someone else mid-run).`);
@@ -463,6 +488,12 @@ async function main() {
       `${DRY_RUN ? `${jobs.length} would be edited` : `${edited} edited`}, ${failed} failed, ` +
       `${rateLimitHits} rate-limit hit(s).`
   );
+  summary.set({
+    totals: { edited: DRY_RUN ? 0 : edited, wouldEdit: DRY_RUN ? jobs.length : 0, failed, rateLimitHits },
+    editedList: DRY_RUN ? [] : editedList.slice(0, 300),
+    stoppedEarly: stopRequested,
+    status: failed > 0 ? 'warning' : 'ok',
+  });
   if (failed > 0) process.exitCode = 1;
 }
 
