@@ -266,7 +266,7 @@ function stripSelfLinks(title, content) {
 
   const masks = [];
   const masked = content.replace(
-    /<!--[\s\S]*?-->|<(nowiki|pre|code|syntaxhighlight)\b[^>]*>[\s\S]*?<\/\1>/gi,
+    /<!--[\s\S]*?-->|<(nowiki|pre|code|syntaxhighlight)\b[^>]*>[\s\S]*?<\/\1>|\{\{#SQuote:[\s\S]*?\}\}/gi,
     (block) => {
       const key = `\u0000MASK${masks.length}\u0000`;
       masks.push(block);
