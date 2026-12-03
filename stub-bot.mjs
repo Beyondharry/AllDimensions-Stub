@@ -529,7 +529,15 @@ function planEdit(page, content) {
   const baseSize = byteLen(stripBanners(content));
   const band = bandOf(baseSize);
 
-  if (band === 'none') return null;
+  if (band === 'none') {
+    if (baseSize < cfg.stub_max || (!hasSuper && !hasStub)) return null;
+    const newText = stripBanners(content);
+    if (newText === content) return null;
+    return {
+      newText,
+      summary: `Bot: Removing ${hasSuper ? '{{Super Stub}}' : '{{Stub}}'} (content size without banner: ${baseSize} bytes >= ${cfg.stub_max})`,
+    };
+  }
 
   if (band === 'super') {
     if (hasSuper && !hasStub) return null;
@@ -628,7 +636,9 @@ async function main() {
     const hiBand = bandOf(p.length);
     const loBand = bandOf(Math.max(0, p.length - overhead));
     if (hiBand !== loBand) return true;
-    if (hiBand === 'none') return false;
+    if (hiBand === 'none') {
+      return (hasSuper || hasStub) && p.length - overhead >= cfg.stub_max;
+    }
     return hiBand === 'super' ? !hasSuper || hasStub : !hasStub || hasSuper;
   });
 
